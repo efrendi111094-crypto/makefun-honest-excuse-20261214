@@ -52,6 +52,8 @@ def validate_line(line: str) -> str:
         raise ValueError(f"excuse must be str, got {type(line).__name__}")
     if "\n" in line or "\r" in line:
         raise ValueError("excuse must be a single line, with no newlines")
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in line):
+        raise ValueError("excuse must not contain control characters")
     if line != line.strip():
         raise ValueError("excuse must not have leading/trailing whitespace")
     if not line.strip():
@@ -83,7 +85,11 @@ def write_entry(line: str, directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / OUTPUT_FILENAME
     payload = line.encode("utf-8")
-    target.write_bytes(payload)
+    # Write via a sibling temp file and rename, so a crash mid-write
+    # can never leave a truncated entry.txt for the gate to read.
+    staging = directory / (OUTPUT_FILENAME + ".tmp")
+    staging.write_bytes(payload)
+    staging.replace(target)
 
     written = target.read_bytes()
     if written != payload:
